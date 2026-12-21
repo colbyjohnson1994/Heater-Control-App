@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,6 +75,7 @@ fun DashboardScreen(
 
     val connected = connection == ConnectionState.CONNECTED || connection == ConnectionState.RECONNECTING
     val heating = status?.relay == true
+    val enabled = status?.enabled == true
 
     // Local slider state, synced from device unless the user is editing
     var spLocal by remember { mutableFloatStateOf(50f) }
@@ -90,7 +92,8 @@ fun DashboardScreen(
         label = "powerColor"
     )
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    // Vertical scroll: on short screens the lower tiles must stay reachable.
+    Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         // Device clock / location line
         status?.let { s ->
             Row(
@@ -123,7 +126,7 @@ fun DashboardScreen(
                 Icon(Icons.Default.Power, contentDescription = "Power")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    if (heating) "Turn Heater Off" else "Turn Heater On",
+                    if (enabled) "Turn Heater Off" else "Turn Heater On",
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -192,33 +195,37 @@ fun DashboardScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        SectionHeader("Auto-shutdown", modifier = Modifier.padding(horizontal = 16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val options = listOf(0, 15, 30, 60, 120)
-            for (min in options) {
-                Button(
-                    onClick = { vm.setShutdown(min) },
-                    enabled = connected,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (min == 0) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Text(if (min == 0) "Off" else "${min}m")
+        // Auto-shutdown only applies while the heater is enabled; hide the whole
+        // section otherwise, the same way the firmware's own web UI does.
+        if (enabled) {
+            SectionHeader("Auto-shutdown", modifier = Modifier.padding(horizontal = 16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val options = listOf(0, 15, 30, 60, 120)
+                for (min in options) {
+                    Button(
+                        onClick = { vm.setShutdown(min) },
+                        enabled = connected,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (min == 0) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(if (min == 0) "Off" else "${min}m")
+                    }
                 }
             }
-        }
-        status?.let { s ->
-            if (s.shutdownRemainSec > 0) {
-                Text(
-                    "Shutting off in ${s.shutdownRemainSec / 60} min ${s.shutdownRemainSec % 60} sec",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
+            status?.let { s ->
+                if (s.shutdownRemainSec > 0) {
+                    Text(
+                        "Shutting off in ${s.shutdownRemainSec / 60} min ${s.shutdownRemainSec % 60} sec",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
 
