@@ -143,7 +143,10 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
             try {
                 val s = api.toggle()
                 _status.value = s
-                _message.value = if (s.relay) "Heater ON" else "Heater OFF"
+                // Report the flag the user just toggled, not the relay: the relay is
+                // recomputed by the control loop and lags the toggle by a poll or two.
+                // The firmware's own web UI keys its power button off `enabled` too.
+                _message.value = if (s.enabled) "Heater ON" else "Heater OFF"
             } catch (e: HeaterApiException) {
                 _message.value = e.message ?: "Command failed"
             }
