@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -44,10 +45,21 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
     /** Session cookie value obtained from /login. */
     private var sessionToken: String? = null
 
+    /** Origin pinned after following a reverse-proxy scheme upgrade (http -> https). */
+    private var resolvedBase: String? = null
+
+    /** Host the pin above was resolved for; any settings change clears it. */
+    private var resolvedFor: String? = null
+
     private fun baseUrl(): String {
         val host = settings.host.trim()
         if (host.isEmpty()) throw HeaterApiException("No controller host configured")
-        return if (host.startsWith("http://") || host.startsWith("https://")) host
+        // A pinned scheme upgrade only applies to the host it was resolved for.
+        if (host != resolvedFor) {
+            resolvedFor = host
+            resolvedBase = null
+        }
+        return resolvedBase ?: if (host.startsWith("http://") || host.startsWith("https://")) host
         else "http://$host"
     }
 
@@ -58,19 +70,44 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
     }
 
     /** Execute a request, logging in first (or again) if the session is missing or stale. */
-    private suspend fun exchange(request: Request, requireSession: Boolean = true): Response {
+    private suspend fun exchange(
+        path: String,
+        method: String = "GET",
+        body: okhttp3.RequestBody? = null,
+        requireSession: Boolean = true
+    ): Response {
         if (requireSession) ensureLogin()
-        val resp = doExecute(request)
+        var resp = doExecute(buildRequest(path, method, body))
+        // A reverse proxy in front of the controller (e.g. Caddy) answers plain HTTP
+        // with a 308/301 upgrade to HTTPS. Follow it once by pinning the origin the
+        // Location header names, then retry. The firmware's own 302s stay unfollowed.
+        if (resp.code == 308 || resp.code == 301) {
+            if (pinSchemeUpgrade(resp)) {
+                resp.close()
+                resp = doExecute(buildRequest(path, method, body))
+            }
+        }
         // Session expired or the firmware rebooted (it clears its token): re-auth and retry once.
         // Closing a stale response discards its body — blocking I/O, so stay off the main thread.
         if (requireSession && resp.code in 300..399) {
             return withContext(Dispatchers.IO) {
                 resp.close()
                 ensureLogin(force = true)
-                doExecute(request)
+                doExecute(buildRequest(path, method, body))
             }
         }
         return resp
+    }
+
+    /**
+     * Remember the origin a permanent redirect points at (typically the HTTPS twin of
+     * the configured host) so later requests go there directly instead of bouncing
+     * through the proxy's redirect on every call.
+     */
+    private fun pinSchemeUpgrade(resp: Response): Boolean {
+        val url = resp.header("Location")?.toHttpUrlOrNull() ?: return false
+        resolvedBase = "${url.scheme}://${url.host}"
+        return true
     }
 
     private suspend fun doExecute(request: Request): Response = withContext(Dispatchers.IO) {
@@ -89,7 +126,7 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
     }
 
     private suspend fun getJson(path: String): JSONObject {
-        val resp = exchange(buildRequest(path))
+        val resp = exchange(path)
         // Reading the body is blocking socket I/O: never do it on the main thread.
         return withContext(Dispatchers.IO) {
             resp.use { r ->
@@ -108,7 +145,7 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
     }
 
     private suspend fun getRaw(path: String): String {
-        val resp = exchange(buildRequest(path))
+        val resp = exchange(path)
         return withContext(Dispatchers.IO) {
             resp.use { r ->
                 if (!r.isSuccessful) throw HeaterApiException("HTTP ${r.code} from $path")
@@ -247,7 +284,7 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
         for (h in hours.take(7)) arr.put(h)
         obj.put("hours", arr)
         val body = obj.toString().toRequestBody("application/json".toMediaType())
-        val resp = exchange(buildRequest("/schedule.json", "POST", body))
+        val resp = exchange("/schedule.json", "POST", body)
         resp.use { r ->
             if (!r.isSuccessful) throw HeaterApiException("HTTP ${r.code} setting schedule")
         }
@@ -287,8 +324,9 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
             .add("pass", settings.pass)
             .build()
         // The firmware answers 302 + Set-Cookie on success and 302 to /login?err=1
-        // on failure. Redirects are not followed, so the 302 and its cookie are visible here.
-        val resp = doExecute(buildRequest("/login", "POST", form))
+        // on failure. Redirects are not followed, so the 302 and its cookie are visible
+        // here (proxy scheme upgrades are pinned first, see exchange()).
+        val resp = exchange("/login", "POST", form, requireSession = false)
         resp.use { r ->
             val token = (r.header("Set-Cookie") ?: "")
                 .substringAfter("session=", "")
