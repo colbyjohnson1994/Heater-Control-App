@@ -1,0 +1,303 @@
+package com.colby.garageheater.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation as MaterialPasswordTransformation
+import androidx.compose.ui.unit.dp
+import com.colby.garageheater.data.AppSettings
+import com.colby.garageheater.ui.components.SectionHeader
+import com.colby.garageheater.vm.HeaterViewModel
+
+@Composable
+fun SettingsScreen(
+    vm: HeaterViewModel,
+    settings: AppSettings,
+    snackbar: SnackbarHostState,
+    modifier: Modifier = Modifier
+) {
+    val connection by vm.connection.collectAsState()
+    val message by vm.message.collectAsState()
+    val info by vm.info.collectAsState()
+    val mockEnabled = settings.mockEnabled
+
+    var host by remember { mutableStateOf(settings.host) }
+    var user by remember { mutableStateOf(settings.user) }
+    var pass by remember { mutableStateOf(settings.pass) }
+    var simSpeedIndex by remember {
+        mutableStateOf(AppSettings.SIM_SPEED_CHOICES.indexOf(settings.simSpeed).coerceAtLeast(0))
+    }
+    var pollInterval by remember { mutableStateOf(settings.pollIntervalSec.toString()) }
+
+    var kwText by remember { mutableStateOf(String.format("%.1f", settings.heaterKw)) }
+    var priceText by remember { mutableStateOf(String.format("%.3f", settings.pricePerKwh)) }
+
+    var showRebootDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var backupJson by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            vm.clearMessage()
+        }
+    }
+
+    LaunchedEffect(backupJson) {
+        if (backupJson != null) showBackupDialog = true
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // --- Connection card ---
+        SectionHeader("Connection", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Mock device", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (mockEnabled) "Simulated controller — no hardware needed" else "Talking to your real ESP8266",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = mockEnabled, onCheckedChange = { v -> settings.mockEnabled = v })
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                TextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Host / IP") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Password") },
+                    visualTransformation = MaterialPasswordTransformation,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            settings.host = host
+                            settings.user = user
+                            settings.pass = pass
+                            settings.simSpeed = AppSettings.SIM_SPEED_CHOICES[simSpeedIndex]
+                            val secs = pollInterval.toIntOrNull()?.coerceIn(1, 60) ?: settings.pollIntervalSec
+                            settings.pollIntervalSec = secs
+                            vm.onSettingsChanged()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Apply")
+                    }
+                    Spacer(modifier = Modifier.height(0.dp))
+                    TextButton(onClick = { vm.manualRefresh() }) {
+                        Text("Test connection")
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // --- Simulation card ---
+        SectionHeader("Simulation (mock mode)", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text("Speed", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+                ) {
+                    for (i in AppSettings.SIM_SPEED_CHOICES.indices) {
+                        Button(
+                            onClick = { simSpeedIndex = i },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = if (i == simSpeedIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Text(AppSettings.SIM_SPEED_LABELS[i])
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = pollInterval,
+                    onValueChange = { pollInterval = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Poll interval (seconds)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // --- Energy cost card ---
+        SectionHeader("Energy pricing", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    TextField(
+                        value = kwText,
+                        onValueChange = { kwText = it },
+                        label = { Text("Heater kW") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("$/kWh") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val kw = kwText.toFloatOrNull() ?: settings.heaterKw
+                        val price = priceText.toFloatOrNull() ?: settings.pricePerKwh
+                        settings.heaterKw = kw
+                        settings.pricePerKwh = price
+                        vm.applyCost(kw, price)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save pricing")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // --- Actions card ---
+        SectionHeader("Controller actions", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Button(onClick = { vm.refreshWeather() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Refresh weather")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(onClick = { showRebootDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Reboot controller")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(onClick = { vm.fetchBackup(onReady = { backupJson = it }) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export backup (JSON)")
+                }
+            }
+        }
+
+        // --- Device info card ---
+        SectionHeader("Device info", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                info?.let { i ->
+                    InfoRow("Firmware", i.version)
+                    InfoRow("MAC", i.mac)
+                    InfoRow("IP", i.ip)
+                    InfoRow("Free heap", "${i.heap / 1024} KB")
+                    InfoRow("Uptime", i.uptime)
+                }
+                InfoRow("Source", if (mockEnabled) "Mock simulator" else "Live device")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    // --- Dialogs ---
+    if (showRebootDialog) {
+        AlertDialog(
+            onDismiss = { showRebootDialog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebootDialog = false
+                    vm.rebootController()
+                }) { Text("Reboot") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebootDialog = false }) { Text("Cancel") }
+            },
+            text = { Text("The heater controller will restart. Status will return in a few seconds.") }
+        )
+    }
+
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismiss = { showBackupDialog = false; backupJson = null },
+            confirmButton = {
+                TextButton(onClick = { showBackupDialog = false; backupJson = null }) { Text("Close") }
+            },
+            text = {
+                Column {
+                    Text(
+                        backupJson ?: "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+    }
+}
