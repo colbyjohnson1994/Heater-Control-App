@@ -1,6 +1,8 @@
 package com.colby.garageheater.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,10 +29,17 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
 
     override val displayName = "ESP8266 controller"
 
+    // Redirects stay OFF on purpose: the firmware answers auth and session-miss
+    // with 302 + Location. Following them hides the Set-Cookie header (we only
+    // ever see the final page) and leaks pooled connections, so we read 302s ourselves.
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(false)
         .build()
+
+    /** Serializes logins so concurrent polls don't race each other. */
+    private val loginMutex = Mutex()
 
     /** Session cookie value obtained from /login. */
     private var sessionToken: String? = null
@@ -48,39 +57,63 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
         return if (body != null) builder.post(body).build() else builder.get().build()
     }
 
-    /** Execute a request, logging in first if we don't have a session yet. */
+    /** Execute a request, logging in first (or again) if the session is missing or stale. */
     private suspend fun exchange(request: Request, requireSession: Boolean = true): Response {
-        if (requireSession && sessionToken == null) login()
-        return withContext(Dispatchers.IO) {
-            try {
-                client.newCall(request).execute()
-            } catch (e: Exception) {
-                throw HeaterApiException("Cannot reach controller: ${e.message}", e)
+        if (requireSession) ensureLogin()
+        val resp = doExecute(request)
+        // Session expired or the firmware rebooted (it clears its token): re-auth and retry once.
+        // Closing a stale response discards its body — blocking I/O, so stay off the main thread.
+        if (requireSession && resp.code in 300..399) {
+            return withContext(Dispatchers.IO) {
+                resp.close()
+                ensureLogin(force = true)
+                doExecute(request)
             }
+        }
+        return resp
+    }
+
+    private suspend fun doExecute(request: Request): Response = withContext(Dispatchers.IO) {
+        try {
+            client.newCall(request).execute()
+        } catch (e: Exception) {
+            throw HeaterApiException("Cannot reach controller: ${e.message}", e)
+        }
+    }
+
+    /** Log in at most once at a time, and only when we actually need to. */
+    private suspend fun ensureLogin(force: Boolean = false) {
+        loginMutex.withLock {
+            if (force || sessionToken == null) login()
         }
     }
 
     private suspend fun getJson(path: String): JSONObject {
         val resp = exchange(buildRequest(path))
-        resp.use { r ->
-            if (!r.isSuccessful) {
-                if (r.code == 302 || r.code == 301) throw HeaterApiException("Not logged in — check user/password in Settings")
-                throw HeaterApiException("HTTP ${r.code} from $path")
-            }
-            val text = r.body?.string() ?: throw HeaterApiException("Empty response from $path")
-            return try {
-                JSONObject(text)
-            } catch (e: Exception) {
-                throw HeaterApiException("Bad JSON from $path: ${e.message}", e)
+        // Reading the body is blocking socket I/O: never do it on the main thread.
+        return withContext(Dispatchers.IO) {
+            resp.use { r ->
+                if (!r.isSuccessful) {
+                    if (r.code == 302 || r.code == 301) throw HeaterApiException("Not logged in — check user/password in Settings")
+                    throw HeaterApiException("HTTP ${r.code} from $path")
+                }
+                val text = r.body?.string() ?: throw HeaterApiException("Empty response from $path")
+                try {
+                    JSONObject(text)
+                } catch (e: Exception) {
+                    throw HeaterApiException("Bad JSON from $path: ${e.message}", e)
+                }
             }
         }
     }
 
     private suspend fun getRaw(path: String): String {
         val resp = exchange(buildRequest(path))
-        resp.use { r ->
-            if (!r.isSuccessful) throw HeaterApiException("HTTP ${r.code} from $path")
-            return r.body?.string() ?: ""
+        return withContext(Dispatchers.IO) {
+            resp.use { r ->
+                if (!r.isSuccessful) throw HeaterApiException("HTTP ${r.code} from $path")
+                r.body?.string() ?: ""
+            }
         }
     }
 
@@ -101,7 +134,8 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
             humidity = j.optInt("humidity", 0),
             condition = j.optString("condition", ""),
             icon = j.optString("icon", ""),
-            timeLine = j.optString("time", ""),
+            // The firmware's web UI joins time+date with an HTML <br>; strip it for plain text.
+            timeLine = j.optString("time", "").replace("<br>", " "),
             dateLine = "",
             zip = j.optString("zip", ""),
             location = j.optString("location", ""),
@@ -252,17 +286,19 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
             .add("user", settings.user.trim())
             .add("pass", settings.pass)
             .build()
-        val resp = exchange(buildRequest("/login", "POST", form), requireSession = false)
+        // The firmware answers 302 + Set-Cookie on success and 302 to /login?err=1
+        // on failure. Redirects are not followed, so the 302 and its cookie are visible here.
+        val resp = doExecute(buildRequest("/login", "POST", form))
         resp.use { r ->
-            val cookie = r.header("Set-Cookie") ?: ""
-            if (cookie.contains("session=") && !cookie.contains("session=;")) {
-                val token = cookie.substringAfter("session=").substringBefore(";").trim()
-                if (token.isNotEmpty()) {
-                    sessionToken = token
-                    return
-                }
+            val token = (r.header("Set-Cookie") ?: "")
+                .substringAfter("session=", "")
+                .substringBefore(";")
+                .trim()
+            if (token.isNotEmpty()) {
+                sessionToken = token
+                return
             }
-            throw HeaterApiException("Login rejected — check user/password")
+            throw HeaterApiException("Login rejected (HTTP ${r.code}) — check user/password in Settings")
         }
     }
 }
