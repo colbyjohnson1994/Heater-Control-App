@@ -2,7 +2,10 @@ package com.colby.garageheater.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -191,7 +194,7 @@ fun DashboardScreen(
 
         SectionHeader("Auto-shutdown", modifier = Modifier.padding(horizontal = 16.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val options = listOf(0, 15, 30, 60, 120)
@@ -199,6 +202,7 @@ fun DashboardScreen(
                 Button(
                     onClick = { vm.setShutdown(min) },
                     enabled = connected,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (min == 0) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary
                     )
