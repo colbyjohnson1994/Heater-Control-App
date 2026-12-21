@@ -66,7 +66,7 @@ fun HistoryScreen(
             val from = maxOf(0, total - rangeHours * 12) // 12 samples per hour at 5-min resolution
             val indoor = h.indoor.subList(from, total)
             val outdoor = h.outdoor?.subList(from, total)
-            val times = h.times?.subList(from, total)
+            val times = h.times.subList(from, total)
 
             LineChart(
                 series = listOf(
@@ -86,7 +86,10 @@ fun HistoryScreen(
             if (f.temps.isNotEmpty()) {
                 LineChart(
                     series = listOf(ChartSeries("Forecast", f.temps, CoolBlue, filled = true)),
-                    timeLabels = f.hours,
+                    timeLabels = f.hours.map {
+                        val hr = it % 12
+                        "${if (hr == 0) 12 else hr}${if (it < 12) 'a' else 'p'}"
+                    },
                     modifier = Modifier.padding(horizontal = 16.dp),
                     heightDp = 180f
                 )

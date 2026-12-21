@@ -16,10 +16,42 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+
+/**
+ * Draw a small axis label via the native canvas paint.
+ * (Compose's drawText in this version requires a TextMeasurer, which is
+ * heavyweight for chart labels; native Canvas.drawText is simple and stable.)
+ */
+private fun DrawScope.drawLabel(
+    text: String,
+    x: Float,
+    yTop: Float,
+    color: Color,
+    fontSizeSp: Float
+) {
+    val px = fontSizeSp * density // DrawScope extends Density, so `density` is the Float scale
+    val paint = Paint()
+    paint.color = AndroidColor.argb(
+        (color.alpha * 255f).toInt().coerceIn(0, 255),
+        (color.red * 255f).toInt().coerceIn(0, 255),
+        (color.green * 255f).toInt().coerceIn(0, 255),
+        (color.blue * 255f).toInt().coerceIn(0, 255)
+    )
+    paint.textSize = px
+    drawIntoCanvas { canvas ->
+        canvas.nativeCanvas.drawText(text, x, yTop + px * 0.8f, paint)
+    }
+}
 
 /** One plotted series. Null values create gaps in the line. */
 data class ChartSeries(
@@ -103,12 +135,7 @@ fun LineChart(
                 strokeWidth = 1f
             )
             val value = minV + frac * (maxV - minV)
-            drawText(
-                text = String.format("%.0f°", value),
-                offset = androidx.compose.ui.geometry.Offset(2f, y - 6f),
-                color = labelColor,
-                fontSize = 10.sp
-            )
+            drawLabel(String.format("%.0f°", value), 2f, y - 6f, labelColor, 10f)
         }
 
         // Time labels: first / middle / last
@@ -118,12 +145,7 @@ fun LineChart(
             for (idx in idxs) {
                 val label = timeLabels.getOrNull(idx) ?: continue
                 val x = left + (idx.toFloat() / (n - 1).coerceAtLeast(1)) * plotW
-                drawText(
-                    text = label,
-                    offset = androidx.compose.ui.geometry.Offset(x - 16f, bottom + 4f),
-                    color = labelColor,
-                    fontSize = 10.sp
-                )
+                drawLabel(label, x - 16f, bottom + 4f, labelColor, 10f)
             }
         }
 
@@ -240,19 +262,14 @@ fun BarChart(
             if (barH > 0.5f) {
                 drawRoundRect(
                     color = barColor,
-                    offset = androidx.compose.ui.geometry.Offset(x, bottom - barH),
+                    topLeft = androidx.compose.ui.geometry.Offset(x, bottom - barH),
                     size = androidx.compose.ui.geometry.Size(barW, barH),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f)
                 )
             }
             // Label every 3rd bar to avoid clutter (formatter receives the index)
             if (i % 3 == 0) {
-                drawText(
-                    text = labelFormatter(i),
-                    offset = androidx.compose.ui.geometry.Offset(x - 4f, bottom + 3f),
-                    color = labelColor,
-                    fontSize = 9.sp
-                )
+                drawLabel(labelFormatter(i), x - 4f, bottom + 3f, labelColor, 9f)
             }
         }
     }

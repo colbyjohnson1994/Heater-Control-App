@@ -111,7 +111,7 @@ fun SettingsScreen(
                     value = pass,
                     onValueChange = { pass = it },
                     label = { Text("Password") },
-                    visualTransformation = MaterialPasswordTransformation,
+                    visualTransformation = MaterialPasswordTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -259,7 +259,7 @@ fun SettingsScreen(
     // --- Dialogs ---
     if (showRebootDialog) {
         AlertDialog(
-            onDismiss = { showRebootDialog = false },
+            onDismissRequest = { showRebootDialog = false },
             confirmButton = {
                 TextButton(onClick = {
                     showRebootDialog = false
@@ -275,7 +275,7 @@ fun SettingsScreen(
 
     if (showBackupDialog) {
         AlertDialog(
-            onDismiss = { showBackupDialog = false; backupJson = null },
+            onDismissRequest = { showBackupDialog = false; backupJson = null },
             confirmButton = {
                 TextButton(onClick = { showBackupDialog = false; backupJson = null }) { Text("Close") }
             },

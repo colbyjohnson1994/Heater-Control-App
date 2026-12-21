@@ -1,5 +1,6 @@
 package com.colby.garageheater.ui.components
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
@@ -88,6 +89,7 @@ fun HeatGlowCard(
     connected: Boolean,
     estMin: Int,
     rate: Float,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit = {}
 ) {
     val transition = rememberInfiniteTransition(label = "glow")
@@ -104,7 +106,7 @@ fun HeatGlowCard(
     val glowColor = if (heating) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(modifier),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface

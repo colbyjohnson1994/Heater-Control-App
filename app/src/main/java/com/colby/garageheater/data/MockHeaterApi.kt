@@ -26,8 +26,8 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
     private var lastRealMs = System.currentTimeMillis()
     private val bootSim = simNow
 
-    private var indoor = 41.0
-    private var outdoor = 22.0
+    private var indoor = 41.0f
+    private var outdoor = 22.0f
     private var humidity = 58
     private var sp = 50
     private var hist = 3
@@ -43,8 +43,8 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
     private val runtimeHourly = IntArray(24)
     private var lastDay = dayOfYear(simNow)
 
-    private val heatRatePerMin = 0.45
-    private val coolK = 0.004 // exponential cooling toward outdoor per minute
+    private val heatRatePerMin = 0.45f
+    private val coolK = 0.004f // exponential cooling toward outdoor per minute
 
     // history ring buffers (288 samples x 5 min = 24 h)
     private val histIndoor = FloatArray(288)
@@ -116,9 +116,9 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
         val hour = hourOfDay(simNow)
         val base = 24.0
         val amp = 11.0
-        val diurnal = base + amp * sin((hour - 6) / 24.0 * 2.0 * Math.PI).toFloat()
-        outdoor += (diurnal - outdoor) * 0.02 * dtSimMin.toFloat()
-        outdoor += rnd.nextFloat().toFloat() * 0.05f - 0.025f
+        val diurnal = (base + amp * sin((hour - 6) / 24.0 * 2.0 * Math.PI)).toFloat()
+        outdoor += ((diurnal - outdoor) * 0.02 * dtSimMin).toFloat()
+        outdoor += rnd.nextFloat() * 0.05f - 0.025f
 
         // weather refresh every 15 sim minutes
         if (simNow >= nextWeatherSim) {
@@ -176,13 +176,13 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
     /** Backfill 24 h of plausible history so charts are full on first launch. */
     private fun seedHistory() {
         val start = simNow - 288L * 300
-        var temp = 38.0
+        var temp = 38.0f
         var t = start
         // walk physics forward in 1-minute steps, recording every 5 minutes
         var step = 0
         while (t < simNow) {
             val hour = hourOfDay(t)
-            val diurnal = 24.0 + 11.0 * sin((hour - 6) / 24.0 * 2.0 * Math.PI).toFloat()
+            val diurnal = (24.0 + 11.0 * sin((hour - 6) / 24.0 * 2.0 * Math.PI)).toFloat()
             val out = diurnal + (rnd.nextFloat() - 0.5f) * 2.0f
             val wants = scheduleHours[dowOfWeek(t)] and (1L shl hour) != 0L
             if (temp >= sp + hist && wants) {
@@ -248,11 +248,9 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
     private fun formatSimTime(epochSec: Long): String {
         val cal = java.util.Calendar.getInstance()
         cal.timeInMillis = epochSec * 1000L
-        return String.format(
-            cal.timeZone, "%tI:%M %p", cal
-        ) + " " + String.format(
-            cal.timeZone, "%tz", cal
-        )
+        val fmt = java.text.SimpleDateFormat("h:mm a")
+        fmt.timeZone = cal.timeZone
+        return fmt.format(cal.time)
     }
 
     // ---- network simulation ----------------------------------------------
@@ -393,7 +391,7 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
             version = "mock-1.0.0",
             mac = "MOCK:CAFE:123456",
             ip = settings.host.ifBlank { "127.0.0.1" },
-            heap = 24000 + rnd.nextInt(0, 12000),
+            heap = (24000 + rnd.nextInt(0, 12000)).toLong(),
             uptime = "${d}d ${h}h ${m}m"
         )
     }
@@ -456,7 +454,7 @@ class MockHeaterApi(private val settings: AppSettings) : HeaterApi {
         // simulate a brief reboot: reset transient state, keep config-ish state
         relay = false
         manualOn = false
-        indoor = 41.0
+        indoor = 41.0f
         return true
     }
 

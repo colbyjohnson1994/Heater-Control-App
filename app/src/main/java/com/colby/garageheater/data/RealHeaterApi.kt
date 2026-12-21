@@ -45,7 +45,7 @@ class RealHeaterApi(private val settings: AppSettings) : HeaterApi {
     private fun buildRequest(path: String, method: String = "GET", body: okhttp3.RequestBody? = null): Request {
         val builder = Request.Builder().url(baseUrl() + path)
         sessionToken?.let { builder.addHeader("Cookie", "session=$it") }
-        return if (body != null) builder.post(body) else builder.get()
+        return if (body != null) builder.post(body).build() else builder.get().build()
     }
 
     /** Execute a request, logging in first if we don't have a session yet. */
