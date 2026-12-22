@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -87,7 +88,9 @@ fun SettingsScreen(
         if (backupJson != null) showBackupDialog = true
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    // Vertical scroll: the theme-color card made this page taller than any
+    // phone screen, so every card must be reachable.
+    Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         // --- Connection card ---
         SectionHeader("Connection", modifier = Modifier.padding(horizontal = 16.dp))
         Card(modifier = Modifier.padding(horizontal = 16.dp)) {
