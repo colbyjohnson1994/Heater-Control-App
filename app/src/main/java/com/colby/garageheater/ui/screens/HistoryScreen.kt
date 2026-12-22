@@ -23,8 +23,6 @@ import com.colby.garageheater.ui.components.BarChart
 import com.colby.garageheater.ui.components.ChartSeries
 import com.colby.garageheater.ui.components.LineChart
 import com.colby.garageheater.ui.components.SectionHeader
-import com.colby.garageheater.ui.theme.CoolBlue
-import com.colby.garageheater.ui.theme.HeatOrange
 import com.colby.garageheater.vm.HeaterViewModel
 
 private fun Float.roundedInt(): Int = kotlin.math.round(this).toInt()
@@ -70,8 +68,8 @@ fun HistoryScreen(
 
             LineChart(
                 series = listOf(
-                    ChartSeries("Indoor", indoor, HeatOrange, filled = true),
-                    ChartSeries("Outdoor", outdoor ?: emptyList(), CoolBlue, filled = false)
+                    ChartSeries("Indoor", indoor, MaterialTheme.colorScheme.primary, filled = true),
+                    ChartSeries("Outdoor", outdoor ?: emptyList(), MaterialTheme.colorScheme.secondary, filled = false)
                 ),
                 timeLabels = times,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -85,7 +83,7 @@ fun HistoryScreen(
         forecast?.let { f ->
             if (f.temps.isNotEmpty()) {
                 LineChart(
-                    series = listOf(ChartSeries("Forecast", f.temps, CoolBlue, filled = true)),
+                    series = listOf(ChartSeries("Forecast", f.temps, MaterialTheme.colorScheme.secondary, filled = true)),
                     timeLabels = f.hours.map {
                         val hr = it % 12
                         "${if (hr == 0) 12 else hr}${if (it < 12) 'a' else 'p'}"

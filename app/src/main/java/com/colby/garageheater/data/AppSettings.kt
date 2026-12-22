@@ -2,6 +2,9 @@ package com.colby.garageheater.data
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Persistent app settings (SharedPreferences).
@@ -43,6 +46,21 @@ class AppSettings(context: Context) {
     var pricePerKwh: Float
         get() = prefs.getFloat("price_per_kwh", 0.12f)
         set(value) { prefs.edit { putFloat("price_per_kwh", value) } }
+
+    /**
+     * User-chosen accent color as an ARGB int; default is the app's
+     * heater orange. Exposed as a flow so the theme recomposes live
+     * when the user picks a new color in Settings.
+     */
+    private val _accentColor = MutableStateFlow(prefs.getInt("accent_color", 0xFFEF6C00.toInt()))
+    val accentColorFlow: StateFlow<Int> = _accentColor.asStateFlow()
+
+    var accentColor: Int
+        get() = _accentColor.value
+        set(value) {
+            _accentColor.value = value
+            prefs.edit { putInt("accent_color", value) }
+        }
 
     companion object {
         val SIM_SPEED_CHOICES = intArrayOf(1, 60, 600, 3600)

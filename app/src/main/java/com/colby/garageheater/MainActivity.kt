@@ -3,6 +3,9 @@ package com.colby.garageheater
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.colby.garageheater.data.AppSettings
@@ -28,7 +31,8 @@ class MainActivity : ComponentActivity() {
         )[HeaterViewModel::class.java]
 
         setContent {
-            GarageHeaterTheme {
+            val accentInt by settings.accentColorFlow.collectAsState()
+            GarageHeaterTheme(accent = Color(accentInt)) {
                 AppShell(vm, settings)
             }
         }
