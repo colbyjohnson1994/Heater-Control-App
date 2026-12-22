@@ -237,18 +237,23 @@ fun SettingsScreen(
                             scope.launch { snackbar.showSnackbar("Checking GitHub for releases…") }
                         } else {
                             scope.launch {
-                                val dir = File(context.cacheDir, "updates")
-                                dir.mkdirs()
-                                val file = File(dir, "release-${rel.tag}.apk")
-                                val resp = updateClient.newCall(
-                                    Request.Builder().url(rel.apkUrl).build()
-                                ).execute()
-                                if (!resp.isSuccessful) {
-                                    snackbar.showSnackbar("Download failed (HTTP ${resp.code})")
-                                    return@launch
+                                // Network + disk work off the main thread: OkHttp
+                                // throws NetworkOnMainThreadException otherwise.
+                                val file = withContext(Dispatchers.IO) {
+                                    val dir = File(context.cacheDir, "updates")
+                                    dir.mkdirs()
+                                    val target = File(dir, "release-${rel.tag}.apk")
+                                    val resp = updateClient.newCall(
+                                        Request.Builder().url(rel.apkUrl).build()
+                                    ).execute()
+                                    if (!resp.isSuccessful) {
+                                        snackbar.showSnackbar("Download failed (HTTP ${resp.code})")
+                                        return@withContext null
+                                    }
+                                    target.writeBytes(resp.body?.bytes() ?: ByteArray(0))
+                                    target
                                 }
-                                val bytes = withContext(Dispatchers.IO) { resp.body?.bytes() ?: ByteArray(0) }
-                                file.writeBytes(bytes)
+                                if (file == null) return@launch
                                 snackbar.showSnackbar("Downloaded v${rel.tag} — tap to confirm install")
                                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", file)
                                 val intent = Intent(Intent.ACTION_VIEW, uri)
