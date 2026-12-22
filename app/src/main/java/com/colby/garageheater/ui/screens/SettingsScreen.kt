@@ -53,6 +53,7 @@ import com.colby.garageheater.ui.components.SectionHeader
 import com.colby.garageheater.ui.theme.argbOf
 import com.colby.garageheater.ui.theme.onColorFor
 import com.colby.garageheater.vm.HeaterViewModel
+import com.colby.garageheater.util.Notifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +79,8 @@ fun SettingsScreen(
     var user by remember { mutableStateOf(settings.user) }
     var pass by remember { mutableStateOf(settings.pass) }
     var pollInterval by remember { mutableStateOf(settings.pollIntervalSec.toString()) }
+    var maxOnText by remember { mutableStateOf(settings.maxOnMinutes.toString()) }
+    var bgCheckText by remember { mutableStateOf(settings.bgCheckMinutes.toString()) }
 
     var kwText by remember { mutableStateOf(String.format("%.1f", settings.heaterKw)) }
     var priceText by remember { mutableStateOf(String.format("%.3f", settings.pricePerKwh)) }
@@ -157,6 +160,8 @@ fun SettingsScreen(
                             settings.pass = pass
                             val secs = pollInterval.toIntOrNull()?.coerceIn(1, 60) ?: settings.pollIntervalSec
                             settings.pollIntervalSec = secs
+                            settings.maxOnMinutes = maxOnText.toIntOrNull()?.coerceIn(5, 480) ?: settings.maxOnMinutes
+                            settings.bgCheckMinutes = bgCheckText.toIntOrNull()?.coerceAtLeast(15) ?: settings.bgCheckMinutes
                             vm.onSettingsChanged()
                         },
                         modifier = Modifier.weight(1f)
@@ -259,6 +264,55 @@ fun SettingsScreen(
                         if (latestRelease != null) "Update to v${latestRelease!!.tag}"
                         else "Check for updates"
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // --- Alerts & background card ---
+        SectionHeader("Alerts & background", modifier = Modifier.padding(horizontal = 16.dp))
+        Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text("Notifications", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Alerts for: heater left on past the reminder window, setpoint " +
+                        "reached for the first time each cycle, garage below freezing, " +
+                        "and app updates. Checks also run in the background while the " +
+                        "app is closed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = maxOnText,
+                    onValueChange = { maxOnText = it.filter { c -> c.isDigit() }.take(3) },
+                    label = { Text("Remind me after heater on for (min)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = bgCheckText,
+                    onValueChange = { bgCheckText = it.filter { c -> c.isDigit() }.take(3) },
+                    label = { Text("Background check interval (min)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Android caps background checks at a 15-minute minimum.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { Notifier.postTest(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Send test alert")
                 }
             }
         }

@@ -38,6 +38,16 @@ class AppSettings(context: Context) {
         get() = prefs.getFloat("price_per_kwh", 0.12f)
         set(value) { prefs.edit { putFloat("price_per_kwh", value) } }
 
+    /** How long the heater may run before we nag to turn it off (minutes). */
+    var maxOnMinutes: Int
+        get() = prefs.getInt("max_on_minutes", 120)
+        set(value) { prefs.edit { putInt("max_on_minutes", value.coerceIn(5, 480)) } }
+
+    /** Background health-check cadence in minutes (WorkManager floor is 15). */
+    var bgCheckMinutes: Int
+        get() = prefs.getInt("bg_check_minutes", 15)
+        set(value) { prefs.edit { putInt("bg_check_minutes", value.coerceIn(15, 720)) } }
+
     /**
      * User-chosen accent color as an ARGB int; default is the app's
      * heater orange. Exposed as a flow so the theme recomposes live

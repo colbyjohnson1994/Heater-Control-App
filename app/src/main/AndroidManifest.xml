@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Heater alerts (setpoint reached, below freezing, still-on nag, updates). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Needed so the in-app update flow can hand the downloaded APK to the
         system installer; Android still requires the user to confirm. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

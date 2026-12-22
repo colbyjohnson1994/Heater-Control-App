@@ -3,6 +3,9 @@ package com.colby.garageheater.vm
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkManager
 import com.colby.garageheater.data.AppSettings
 import com.colby.garageheater.data.ConnectionState
 import com.colby.garageheater.data.ForecastData
@@ -11,21 +14,22 @@ import com.colby.garageheater.data.HeaterApi
 import com.colby.garageheater.data.HeaterApiException
 import com.colby.garageheater.data.InfoData
 import com.colby.garageheater.BuildConfig
+import com.colby.garageheater.data.LatestRelease
 import com.colby.garageheater.data.RealHeaterApi
+import com.colby.garageheater.data.ReleaseChecker
 import com.colby.garageheater.data.RuntimeData
 import com.colby.garageheater.data.ScheduleData
 import com.colby.garageheater.data.StatusSnapshot
 import com.colby.garageheater.data.WeatherData
+import com.colby.garageheater.util.Notifier
+import com.colby.garageheater.work.HeaterCheckWorker
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
 
 /**
  * Owns the connection to the heater, polls for status and for new GitHub
@@ -77,6 +81,7 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
     init {
         startPolling()
         checkForUpdates()
+        scheduleBackgroundCheck()
     }
 
     private fun startPolling() {
@@ -95,7 +100,11 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
                 delay(settings.pollIntervalSec * 1000L)
                 if (apiGeneration.value != gen) break // settings changed -> new loop takes over
                 try {
-                    _status.value = api.getStatus()
+                    val s = api.getStatus()
+                    _status.value = s
+                    // Fire any due alerts; latches keep in-app and background
+                    // evaluation from double-posting the same notification.
+                    Notifier.evaluate(getApplication(), s, _latestRelease.value, settings)
                     // Slower-cadence data every 5th poll
                     if ((pollCount++ % 5) == 0) {
                         _history.value = api.getHistory()
@@ -121,6 +130,22 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
         api = RealHeaterApi(settings)
         apiGeneration.value += 1
         startPolling()
+        scheduleBackgroundCheck() // cadence may have changed
+    }
+
+    /**
+     * (Re)registers the background health-check worker. WorkManager keeps it
+     * alive after the app closes; the platform floors periodic jobs at 15
+     * minutes, so smaller settings values are clamped to 15.
+     */
+    private fun scheduleBackgroundCheck() {
+        val minutes = settings.bgCheckMinutes.coerceAtLeast(15)
+        val request = PeriodicWorkRequest.Builder(
+            HeaterCheckWorker::class.java, minutes.toLong(), TimeUnit.MINUTES
+        ).build()
+        WorkManager.getInstance(getApplication()).enqueueUniquePeriodicWork(
+            "heater-check", ExistingPeriodicWorkPolicy.REPLACE, request
+        )
     }
 
     fun manualRefresh() {
@@ -252,60 +277,20 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
     private val _releaseChecked = MutableStateFlow(false)
     val releaseChecked: StateFlow<Boolean> = _releaseChecked.asStateFlow()
 
-    private val updateClient = OkHttpClient()
-
     /**
      * Polls GitHub for the newest release of this repo (public, so no auth).
      * Android never installs silently: the Settings screen turns a detected
-     * update into a download plus a user-confirmed install prompt.
+     * update into a download plus a user-confirmed install prompt, and a
+     * notification fires too.
      */
     fun checkForUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val url = "https://api.github.com/repos/colbyjohnson1994/Heater-Control-App/releases/latest".toHttpUrlOrNull() ?: return@launch
-                val resp = updateClient.newCall(
-                    Request.Builder().url(url).header("Accept", "application/vnd.github+json").build()
-                ).execute()
-                resp.use { r ->
-                    if (!r.isSuccessful) return@use
-                    val json = JSONObject(r.body?.string() ?: "")
-                    val tag = json.optString("tag_name").removePrefix("v")
-                    var apkUrl: String? = null
-                    val assets = json.optJSONArray("assets")
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val a = assets.optJSONObject(i) ?: continue
-                            if (a.optString("name").endsWith(".apk")) {
-                                apkUrl = a.optString("browser_download_url")
-                            }
-                        }
-                    }
-                    if (apkUrl != null && isNewer(tag, BuildConfig.VERSION_NAME)) {
-                        _latestRelease.value = LatestRelease(tag, apkUrl)
-                        _message.value = "Update available (v$tag) — Settings → Update to install"
-                    } else {
-                        _latestRelease.value = null
-                    }
-                    _releaseChecked.value = true
-                }
-            } catch (e: Exception) {
-                // Offline or rate-limited: stay quiet; Settings can retry manually.
+            val outcome = ReleaseChecker.check(BuildConfig.VERSION_NAME)
+            _releaseChecked.value = outcome.checked
+            _latestRelease.value = outcome.latest
+            if (outcome.latest != null) {
+                _message.value = "Update available (v${outcome.latest.tag}) — Settings → Update to install"
             }
         }
     }
-
-    /** Dot-separated semver compare; non-digit noise in segments is ignored. */
-    private fun isNewer(candidate: String, installed: String): Boolean {
-        val c = candidate.split('.').mapNotNull { it.filter { ch -> ch.isDigit() }.toIntOrNull() }
-        val i = installed.split('.').mapNotNull { it.filter { ch -> ch.isDigit() }.toIntOrNull() }
-        for (k in 0 until maxOf(c.size, i.size)) {
-            val a = c.getOrElse(k) { 0 }
-            val b = i.getOrElse(k) { 0 }
-            if (a != b) return a > b
-        }
-        return false
-    }
 }
-
-/** A GitHub release we can install from: tag label and APK download URL. */
-data class LatestRelease(val tag: String, val apkUrl: String)
