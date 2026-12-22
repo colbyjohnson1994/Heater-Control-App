@@ -7,7 +7,6 @@ class HeaterApiException(message: String, cause: Throwable? = null) : Exception(
  * Transport-agnostic heater controller API.
  *
  * Implementations:
- *  - [MockHeaterApi]  — 100% simulated device (default; no hardware needed)
  *  - [RealHeaterApi]  — talks to the ESP8266 firmware over its web API
  */
 interface HeaterApi {

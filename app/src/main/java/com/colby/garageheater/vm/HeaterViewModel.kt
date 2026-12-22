@@ -10,26 +10,31 @@ import com.colby.garageheater.data.HistoryData
 import com.colby.garageheater.data.HeaterApi
 import com.colby.garageheater.data.HeaterApiException
 import com.colby.garageheater.data.InfoData
-import com.colby.garageheater.data.MockHeaterApi
+import com.colby.garageheater.BuildConfig
 import com.colby.garageheater.data.RealHeaterApi
 import com.colby.garageheater.data.RuntimeData
 import com.colby.garageheater.data.ScheduleData
 import com.colby.garageheater.data.StatusSnapshot
 import com.colby.garageheater.data.WeatherData
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 
 /**
- * Owns the connection to the heater (mock or real), polls for updates,
- * and exposes everything the UI needs as state flows.
+ * Owns the connection to the heater, polls for status and for new GitHub
+ * releases, and exposes everything the UI needs as state flows.
  */
 class HeaterViewModel(app: Application, private val settings: AppSettings) :
     AndroidViewModel(app) {
 
-    private var api: HeaterApi = if (settings.mockEnabled) MockHeaterApi(settings) else RealHeaterApi(settings)
+    private var api: HeaterApi = RealHeaterApi(settings)
 
     private val _status = MutableStateFlow<StatusSnapshot?>(null)
     val status: StateFlow<StatusSnapshot?> = _status.asStateFlow()
@@ -71,6 +76,7 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
 
     init {
         startPolling()
+        checkForUpdates()
     }
 
     private fun startPolling() {
@@ -112,7 +118,7 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
 
     /** Call after the user edits connection/cost settings. */
     fun onSettingsChanged() {
-        api = if (settings.mockEnabled) MockHeaterApi(settings) else RealHeaterApi(settings)
+        api = RealHeaterApi(settings)
         apiGeneration.value += 1
         startPolling()
     }
@@ -235,4 +241,71 @@ class HeaterViewModel(app: Application, private val settings: AppSettings) :
             }
         }
     }
+
+    // ---- GitHub release update check ---------------------------------------
+
+    /** Newest GitHub release newer than the installed version, if any. */
+    private val _latestRelease = MutableStateFlow<LatestRelease?>(null)
+    val latestRelease: StateFlow<LatestRelease?> = _latestRelease.asStateFlow()
+
+    /** True once a GitHub check has completed successfully. */
+    private val _releaseChecked = MutableStateFlow(false)
+    val releaseChecked: StateFlow<Boolean> = _releaseChecked.asStateFlow()
+
+    private val updateClient = OkHttpClient()
+
+    /**
+     * Polls GitHub for the newest release of this repo (public, so no auth).
+     * Android never installs silently: the Settings screen turns a detected
+     * update into a download plus a user-confirmed install prompt.
+     */
+    fun checkForUpdates() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val url = "https://api.github.com/repos/colbyjohnson1994/Heater-Control-App/releases/latest".toHttpUrlOrNull() ?: return@launch
+                val resp = updateClient.newCall(
+                    Request.Builder().url(url).header("Accept", "application/vnd.github+json").build()
+                ).execute()
+                resp.use { r ->
+                    if (!r.isSuccessful) return@use
+                    val json = JSONObject(r.body?.string() ?: "")
+                    val tag = json.optString("tag_name").removePrefix("v")
+                    var apkUrl: String? = null
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val a = assets.optJSONObject(i) ?: continue
+                            if (a.optString("name").endsWith(".apk")) {
+                                apkUrl = a.optString("browser_download_url")
+                            }
+                        }
+                    }
+                    if (apkUrl != null && isNewer(tag, BuildConfig.VERSION_NAME)) {
+                        _latestRelease.value = LatestRelease(tag, apkUrl)
+                        _message.value = "Update available (v$tag) — Settings → Update to install"
+                    } else {
+                        _latestRelease.value = null
+                    }
+                    _releaseChecked.value = true
+                }
+            } catch (e: Exception) {
+                // Offline or rate-limited: stay quiet; Settings can retry manually.
+            }
+        }
+    }
+
+    /** Dot-separated semver compare; non-digit noise in segments is ignored. */
+    private fun isNewer(candidate: String, installed: String): Boolean {
+        val c = candidate.split('.').mapNotNull { it.filter { ch -> ch.isDigit() }.toIntOrNull() }
+        val i = installed.split('.').mapNotNull { it.filter { ch -> ch.isDigit() }.toIntOrNull() }
+        for (k in 0 until maxOf(c.size, i.size)) {
+            val a = c.getOrElse(k) { 0 }
+            val b = i.getOrElse(k) { 0 }
+            if (a != b) return a > b
+        }
+        return false
+    }
 }
+
+/** A GitHub release we can install from: tag label and APK download URL. */
+data class LatestRelease(val tag: String, val apkUrl: String)

@@ -14,10 +14,6 @@ class AppSettings(context: Context) {
 
     private val prefs = context.getSharedPreferences("garage_heater", Context.MODE_PRIVATE)
 
-    var mockEnabled: Boolean
-        get() = prefs.getBoolean("mock_enabled", true)
-        set(value) { prefs.edit { putBoolean("mock_enabled", value) } }
-
     var host: String
         get() = prefs.getString("host", "192.168.1.100") ?: "192.168.1.100"
         set(value) { prefs.edit { putString("host", value) } }
@@ -29,11 +25,6 @@ class AppSettings(context: Context) {
     var pass: String
         get() = prefs.getString("pass", "") ?: ""
         set(value) { prefs.edit { putString("pass", value) } }
-
-    /** Simulation speed multiplier for the mock device (1 = real time). */
-    var simSpeed: Int
-        get() = prefs.getInt("sim_speed", 1)
-        set(value) { prefs.edit { putInt("sim_speed", value) } }
 
     var pollIntervalSec: Int
         get() = prefs.getInt("poll_interval_sec", 3)
@@ -62,8 +53,4 @@ class AppSettings(context: Context) {
             prefs.edit { putInt("accent_color", value) }
         }
 
-    companion object {
-        val SIM_SPEED_CHOICES = intArrayOf(1, 60, 600, 3600)
-        val SIM_SPEED_LABELS = arrayOf("1× (real time)", "60×", "600×", "3600× (1 hr/sec)")
-    }
 }

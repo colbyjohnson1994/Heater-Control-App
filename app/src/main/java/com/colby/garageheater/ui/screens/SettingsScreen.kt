@@ -1,5 +1,6 @@
 package com.colby.garageheater.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,12 +44,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation as MaterialPasswordTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.colby.garageheater.BuildConfig
 import com.colby.garageheater.data.AppSettings
 import com.colby.garageheater.ui.components.SectionHeader
 import com.colby.garageheater.ui.theme.argbOf
 import com.colby.garageheater.ui.theme.onColorFor
 import com.colby.garageheater.vm.HeaterViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
 
 @Composable
 fun SettingsScreen(
@@ -60,14 +71,12 @@ fun SettingsScreen(
     val message by vm.message.collectAsState()
     val info by vm.info.collectAsState()
     val accentInt by settings.accentColorFlow.collectAsState()
-    val mockEnabled = settings.mockEnabled
+    val latestRelease by vm.latestRelease.collectAsState()
+    val releaseChecked by vm.releaseChecked.collectAsState()
 
     var host by remember { mutableStateOf(settings.host) }
     var user by remember { mutableStateOf(settings.user) }
     var pass by remember { mutableStateOf(settings.pass) }
-    var simSpeedIndex by remember {
-        mutableStateOf(AppSettings.SIM_SPEED_CHOICES.indexOf(settings.simSpeed).coerceAtLeast(0))
-    }
     var pollInterval by remember { mutableStateOf(settings.pollIntervalSec.toString()) }
 
     var kwText by remember { mutableStateOf(String.format("%.1f", settings.heaterKw)) }
@@ -76,6 +85,11 @@ fun SettingsScreen(
     var showRebootDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var backupJson by remember { mutableStateOf<String?>(null) }
+
+    // Update plumbing: download into cache, then hand the APK to the installer.
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val updateClient = remember { OkHttpClient() }
 
     LaunchedEffect(message) {
         message?.let {
@@ -95,20 +109,6 @@ fun SettingsScreen(
         SectionHeader("Connection", modifier = Modifier.padding(horizontal = 16.dp))
         Card(modifier = Modifier.padding(horizontal = 16.dp)) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Mock device", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (mockEnabled) "Simulated controller — no hardware needed" else "Talking to your real ESP8266",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = mockEnabled, onCheckedChange = { v -> settings.mockEnabled = v })
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
                 TextField(
                     value = host,
                     onValueChange = { host = it },
@@ -134,6 +134,15 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextField(
+                    value = pollInterval,
+                    onValueChange = { pollInterval = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Poll interval (seconds)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -146,7 +155,6 @@ fun SettingsScreen(
                             settings.host = host
                             settings.user = user
                             settings.pass = pass
-                            settings.simSpeed = AppSettings.SIM_SPEED_CHOICES[simSpeedIndex]
                             val secs = pollInterval.toIntOrNull()?.coerceIn(1, 60) ?: settings.pollIntervalSec
                             settings.pollIntervalSec = secs
                             vm.onSettingsChanged()
@@ -203,35 +211,55 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // --- Simulation card ---
-        SectionHeader("Simulation (mock mode)", modifier = Modifier.padding(horizontal = 16.dp))
+        // --- Update card ---
+        SectionHeader("App update", modifier = Modifier.padding(horizontal = 16.dp))
         Card(modifier = Modifier.padding(horizontal = 16.dp)) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Text("Speed", fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for (i in AppSettings.SIM_SPEED_CHOICES.indices) {
-                        Button(
-                            onClick = { simSpeedIndex = i },
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = if (i == simSpeedIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        ) {
-                            Text(AppSettings.SIM_SPEED_LABELS[i])
-                        }
+                InfoRow(
+                    "Latest on GitHub",
+                    when {
+                        latestRelease != null -> "v${latestRelease!!.tag} available"
+                        releaseChecked -> "Up to date"
+                        else -> "Not checked yet"
                     }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextField(
-                    value = pollInterval,
-                    onValueChange = { pollInterval = it.filter { c -> c.isDigit() }.take(2) },
-                    label = { Text("Poll interval (seconds)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val rel = vm.latestRelease.value
+                        if (rel == null) {
+                            vm.checkForUpdates()
+                            scope.launch { snackbar.showSnackbar("Checking GitHub for releases…") }
+                        } else {
+                            scope.launch {
+                                val dir = File(context.cacheDir, "updates")
+                                dir.mkdirs()
+                                val file = File(dir, "release-${rel.tag}.apk")
+                                val resp = updateClient.newCall(
+                                    Request.Builder().url(rel.apkUrl).build()
+                                ).execute()
+                                if (!resp.isSuccessful) {
+                                    snackbar.showSnackbar("Download failed (HTTP ${resp.code})")
+                                    return@launch
+                                }
+                                val bytes = withContext(Dispatchers.IO) { resp.body?.bytes() ?: ByteArray(0) }
+                                file.writeBytes(bytes)
+                                snackbar.showSnackbar("Downloaded v${rel.tag} — tap to confirm install")
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", file)
+                                val intent = Intent(Intent.ACTION_VIEW, uri)
+                                intent.setDataAndType(uri, "application/vnd.android.package-archive")
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(intent)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (latestRelease != null) "Update to v${latestRelease!!.tag}"
+                        else "Check for updates"
+                    )
+                }
             }
         }
 
@@ -306,7 +334,7 @@ fun SettingsScreen(
                     InfoRow("Free heap", "${i.heap / 1024} KB")
                     InfoRow("Uptime", i.uptime)
                 }
-                InfoRow("Source", if (mockEnabled) "Mock simulator" else "Live device")
+                InfoRow("App version", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             }
         }
 
