@@ -7,7 +7,7 @@ import kotlin.random.Random
 /**
  * A physics-flavored simulation of the ESP8266 garage heater controller.
  *
- * It mimics the real firmware's behaviour:
+ * It mimics the real firmware's behavior:
  *  - indoor temperature rises at ~0.45 °F/min while the relay is on
  *  - indoor temperature drifts toward outdoor temp when off
  *  - hysteresis control around the setpoint (on below sp-hist, off above sp+hist)
