@@ -1,12 +1,16 @@
 package com.colby.garageheater.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.pow
 
 /** The app's original warm heater orange; the default accent. */
@@ -141,8 +145,15 @@ fun accentColorScheme(accent: Color, dark: Boolean): ColorScheme {
 fun GarageHeaterTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: Color = DefaultAccent,
+    followSystem: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colors = accentColorScheme(accent, darkTheme)
+    val colors = if (followSystem && Build.VERSION.SDK_INT >= 31) {
+        // Material You: the phone's wallpaper palette drives every slot.
+        val ctx = LocalContext.current
+        if (darkTheme) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+    } else {
+        accentColorScheme(accent, darkTheme)
+    }
     MaterialTheme(colorScheme = colors, content = content)
 }

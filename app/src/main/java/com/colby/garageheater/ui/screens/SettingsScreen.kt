@@ -1,7 +1,9 @@
 package com.colby.garageheater.ui.screens
 
 import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,8 +80,19 @@ fun SettingsScreen(
     val message by vm.message.collectAsState()
     val info by vm.info.collectAsState()
     val accentInt by settings.accentColorFlow.collectAsState()
+    val systemAccent by settings.systemAccentFlow.collectAsState()
     val latestRelease by vm.latestRelease.collectAsState()
     val releaseChecked by vm.releaseChecked.collectAsState()
+
+    // Color shown in the icon preview badge: the Material You primary when
+    // following the phone's theme, otherwise the picked accent.
+    val previewAccent = if (systemAccent && Build.VERSION.SDK_INT >= 31) {
+        val ctx = LocalContext.current
+        if (isSystemInDarkTheme()) dynamicDarkColorScheme(ctx).primary
+        else dynamicLightColorScheme(ctx).primary
+    } else {
+        Color(accentInt)
+    }
 
     var host by remember { mutableStateOf(settings.host) }
     var user by remember { mutableStateOf(settings.user) }
@@ -187,8 +203,9 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(12.dp)) {
                 Text("Accent color", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Pick a swatch to match your phone's theme. Highlights, charts and " +
-                        "the heater glow all adapt to keep contrast readable.",
+                    "Pick a swatch, or follow your phone's Material You palette " +
+                        "(Android 12+). Highlights, charts and the heater glow all " +
+                        "adapt to keep contrast readable.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -201,7 +218,7 @@ fun SettingsScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(Color(accentInt), RoundedCornerShape(10.dp)),
+                            .background(previewAccent, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -225,8 +242,12 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    SystemSwatch(selected = systemAccent) {
+                        settings.systemAccent = true
+                    }
                     for (s in THEME_SWATCHES.take(5)) {
-                        ColorSwatch(s, accentInt == argbOf(s.color)) {
+                        ColorSwatch(s, !systemAccent && accentInt == argbOf(s.color)) {
+                            settings.systemAccent = false
                             settings.accentColor = argbOf(s.color)
                         }
                     }
@@ -237,7 +258,8 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     for (s in THEME_SWATCHES.drop(5)) {
-                        ColorSwatch(s, accentInt == argbOf(s.color)) {
+                        ColorSwatch(s, !systemAccent && accentInt == argbOf(s.color)) {
+                            settings.systemAccent = false
                             settings.accentColor = argbOf(s.color)
                         }
                     }
@@ -502,6 +524,40 @@ private fun ColorSwatch(swatch: ThemeSwatch, selected: Boolean, onClick: () -> U
                 Icons.Filled.Check,
                 contentDescription = swatch.name,
                 tint = onColorFor(swatch.color),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/**
+ * "Follow system theme" option: a gradient tile (wallpaper-palette colors)
+ * that opts the app into Material You on Android 12+.
+ */
+@Composable
+private fun SystemSwatch(selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .background(
+                Brush.horizontalGradient(listOf(Color(0xFF00A6AF), Color(0xFF6750A4))),
+                CircleShape
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "Follow system theme",
+                tint = Color.White,
                 modifier = Modifier.size(16.dp)
             )
         }

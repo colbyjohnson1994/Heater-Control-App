@@ -63,4 +63,19 @@ class AppSettings(context: Context) {
             prefs.edit { putInt("accent_color", value) }
         }
 
+    /**
+     * When on, the accent setting is ignored and the theme follows the
+     * phone's Material You palette (Android 12+); on older devices it falls
+     * back to the chosen accent so nothing breaks.
+     */
+    private val _systemAccent = MutableStateFlow(prefs.getBoolean("system_accent", false))
+    val systemAccentFlow: StateFlow<Boolean> = _systemAccent.asStateFlow()
+
+    var systemAccent: Boolean
+        get() = _systemAccent.value
+        set(value) {
+            _systemAccent.value = value
+            prefs.edit { putBoolean("system_accent", value) }
+        }
+
 }
