@@ -8,3 +8,7 @@ captures/
 .externalNativeBuild/
 .cxx/
 *.keystore
+# Verification scratch: emulator logs, screenshots, UI dumps
+*.log
+*.png
+ui*.xml
