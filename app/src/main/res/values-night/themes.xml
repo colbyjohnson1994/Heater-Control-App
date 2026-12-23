@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark variant: parent is the dark Material theme so the splash screen
+         (android:windowBackground) follows the device's dark-mode setting
+         instead of staying white. -->
+    <style name="Theme.GarageHeater" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+    </style>
+</resources>
