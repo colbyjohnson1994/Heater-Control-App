@@ -90,11 +90,14 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   cookie (the firmware's `/login` redirect quirk); wraps failures in
   `HeaterApiException`.
 - `data/AppSettings.kt` — prefs `garage_heater`; `accentColorFlow` drives the
-  theme; `maxOnMinutes`, `bgCheckMinutes`, `pollIntervalSec`, etc.
+  theme; `systemAccentFlow` (`system_accent`) switches the theme to the
+  phone's Material You palette; `maxOnMinutes`, `bgCheckMinutes`,
+  `pollIntervalSec`, etc.
 - `ui/components/Charts.kt` — Canvas line/bar charts with reveal animation
   and touch scrubbing: `pointerInput` + `awaitPointerEventScope` track press
   or drag into `selectedIdx`, drawn as a guide line, dots and native-paint
-  readouts (values + timestamp).
+  readouts (values + timestamp). The event scope restarts after every
+  release, so each tap moves the marker instead of freezing it.
 - `ui/screens/SettingsScreen.kt` — cards: Connection, Theme color, App
   update, Alerts & background, Energy pricing, Controller actions, Device
   info. The update button downloads on `Dispatchers.IO` (OkHttp on the main
@@ -102,8 +105,15 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   then hands the cached APK to the installer via FileProvider
   (`${applicationId}.update`, paths in `res/xml/update_paths.xml`,
   cache-path `updates`).
+- `ui/theme/Theme.kt` — `accentColorScheme` derives every slot from one
+  accent; `GarageHeaterTheme(followSystem = true)` swaps in the phone's
+  Material You `dynamicDark/LightColorScheme` on Android 12+.
 - `MainActivity.kt` — requests `POST_NOTIFICATIONS` at launch on API 33+.
   Manifest also declares `REQUEST_INSTALL_PACKAGES` for the update flow.
+  Also handles notification navigation: `EXTRA_NAV_TAB` extras (set by
+  `Notifier` PendingIntents) are read in onCreate/onNewIntent into a
+  `navSignal` state that `AppShell` consumes to jump tabs — heater alerts
+  open the Dashboard, update alerts open Settings.
 - Launcher icon: adaptive icon with a **monochrome layer** (the same white
   glyph), so Android 13+ launchers with themed icons enabled tint it to the
   phone's theme. Android does not let an app repaint the real launcher icon

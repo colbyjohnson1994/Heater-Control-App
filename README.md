@@ -19,14 +19,17 @@ GitHub releases, and the app can update itself (with your confirmation).
 - **Schedule** — weekly 7×24 hour grid editor (tap cells to toggle), presets,
   enable/disable switch, saves to the controller.
 - **Settings** — controller connection (host/user/password, poll interval),
-  theme accent color (10 swatches, live recolor of highlights and charts),
+  theme accent color (10 swatches, or follow your phone's Material You
+  palette on Android 12+; live recolor of highlights and charts),
   app update card, alerts & background-check intervals, energy pricing,
   weather refresh, controller reboot (with confirm dialog), JSON backup
   export, device info including the installed app version.
 - **Notifications** — four latched alerts: heater left on past your reminder
   window, setpoint reached for the first time each heating cycle, indoor temp
   dropping below freezing, and a new release available. A *Send test alert*
-  button in Settings proves the wiring.
+  button in Settings proves the wiring. Tapping an alert opens the app on
+  the screen it concerns: heater alerts land on the Dashboard, the update
+  alert on the Settings update card.
 - **Themed icon** — the launcher icon ships a monochrome layer, so Android 13+
   launchers with themed icons enabled tint it to your phone's theme; the
   Settings theme card shows a live preview of the icon under your accent.
