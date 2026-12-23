@@ -24,6 +24,9 @@ GitHub releases, and the app can update itself (with your confirmation).
   window, setpoint reached for the first time each heating cycle, indoor temp
   dropping below freezing, and a new release available. A *Send test alert*
   button in Settings proves the wiring.
+- **Themed icon** — the launcher icon ships a monochrome layer, so Android 13+
+  launchers with themed icons enabled tint it to your phone's theme; the
+  Settings theme card shows a live preview of the icon under your accent.
 - **Background checks** — a WorkManager worker pulls one status sample and one
   release poll per round while the app is closed; interval is configurable in
   Settings (the platform floors periodic jobs at 15 minutes).

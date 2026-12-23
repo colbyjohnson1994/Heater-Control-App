@@ -100,6 +100,12 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   cache-path `updates`).
 - `MainActivity.kt` — requests `POST_NOTIFICATIONS` at launch on API 33+.
   Manifest also declares `REQUEST_INSTALL_PACKAGES` for the update flow.
+- Launcher icon: adaptive icon with a **monochrome layer** (the same white
+  glyph), so Android 13+ launchers with themed icons enabled tint it to the
+  phone's theme. Android does not let an app repaint the real launcher icon
+  at runtime (the launcher draws it in its own process from the APK), so the
+  Settings Theme card shows a live Compose preview badge (accent-colored tile
+  + white glyph) as the in-app mirror of the themed icon.
 
 ## Update-install reality
 
