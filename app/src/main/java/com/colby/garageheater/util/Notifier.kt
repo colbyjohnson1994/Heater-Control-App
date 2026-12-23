@@ -2,8 +2,11 @@ package com.colby.garageheater.util
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
+import com.colby.garageheater.MainActivity
 import androidx.core.content.edit
 import com.colby.garageheater.R
 import com.colby.garageheater.data.AppSettings
@@ -45,21 +48,41 @@ object Notifier {
         }
     }
 
-    fun post(ctx: Context, id: Int, title: String, body: String) {
+    /**
+     * Tap action: bring the app up (or to front) and open the tab the alert
+     * is about — heater alerts go to the Dashboard, the update alert to the
+     * Settings update card.
+     */
+    private fun navPending(ctx: Context, tab: String): PendingIntent {
+        val intent = Intent(ctx, MainActivity::class.java)
+        intent.putExtra(MainActivity.EXTRA_NAV_TAB, tab)
+        intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        return PendingIntent.getActivity(
+            ctx,
+            tab.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun post(ctx: Context, id: Int, title: String, body: String, navigate: String? = null) {
         ensureChannel(ctx)
-        val notification = NotificationCompat.Builder(ctx, CHANNEL)
+        val builder = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .build()
+        if (navigate != null) {
+            builder.setContentIntent(navPending(ctx, navigate))
+        }
+        val notification = builder.build()
         manager(ctx).notify(id, notification)
     }
 
     /** Lets the user prove the wiring from Settings. */
     fun postTest(ctx: Context) =
-        post(ctx, ID_TEST, "Test alert", "Notifications are wired up correctly.")
+        post(ctx, ID_TEST, "Test alert", "Notifications are wired up correctly.", navigate = "dashboard")
 
     /**
      * Evaluate the alert conditions against the latest status/release sample
@@ -79,7 +102,8 @@ object Notifier {
                 post(
                     ctx, ID_FREEZE,
                     "Garage below freezing",
-                    String.format("Indoor temp %.1f°F — the heater may struggle to keep up.", temp)
+                    String.format("Indoor temp %.1f°F — the heater may struggle to keep up.", temp),
+                    navigate = "dashboard"
                 )
                 p.edit { putBoolean("freeze", true) }
             } else if (temp > FREEZE_THRESHOLD_F && frozen) {
@@ -106,7 +130,8 @@ object Notifier {
                     post(
                         ctx, ID_SETPOINT,
                         "Garage at setpoint",
-                        String.format("Indoor %.1f°F reached the %d°F setpoint.", temp, sp)
+                        String.format("Indoor %.1f°F reached the %d°F setpoint.", temp, sp),
+                        navigate = "dashboard"
                     )
                     p.edit { putBoolean("setpoint", true) }
                 }
@@ -120,7 +145,8 @@ object Notifier {
                         String.format(
                             "The heater has been on for more than %d minutes — remember to turn it off.",
                             settings.maxOnMinutes
-                        )
+                        ),
+                        navigate = "dashboard"
                     )
                     p.edit { putBoolean("stillOn", true) }
                 }
@@ -130,7 +156,7 @@ object Notifier {
         // New release: alert once per tag.
         val notifiedTag = p.getString("notifiedTag", null)
         if (release != null && release.tag != notifiedTag) {
-            post(ctx, ID_UPDATE, "Update available", "Garage Heater v${release.tag} — open Settings → App update to install.")
+            post(ctx, ID_UPDATE, "Update available", "Garage Heater v${release.tag} — open Settings → App update to install.", navigate = "settings")
             p.edit { putString("notifiedTag", release.tag) }
         }
     }

@@ -26,9 +26,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,10 +59,24 @@ private val TABS = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppShell(vm: HeaterViewModel, settings: AppSettings) {
+fun AppShell(
+    vm: HeaterViewModel,
+    settings: AppSettings,
+    navSignal: MutableState<String?> = mutableStateOf(null)
+) {
     var selected by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val connection by vm.connection.collectAsState()
+
+    // Notification taps deliver a target tab here; jump to it and clear.
+    LaunchedEffect(navSignal.value) {
+        val target = navSignal.value ?: return@LaunchedEffect
+        selected = when (target) {
+            "settings" -> 3
+            else -> 0
+        }
+        navSignal.value = null
+    }
 
     val tab = TABS[selected]
 
