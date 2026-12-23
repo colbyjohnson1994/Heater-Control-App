@@ -15,7 +15,12 @@ GitHub releases, and the app can update itself (with your confirmation).
   Charts "draw themselves" with a reveal animation on every update, and
   pressing or dragging on one pins a marker with the exact data at that
   point: per-series temperature readouts plus the timestamp on line charts,
-  the seconds-on value on the runtime bars.
+  the seconds-on value on the runtime bars. The forecast chart also paints
+  each hour's weather code as a small emoji above its point, using the same
+  mapping as the controller's web dashboard.
+- **Theme-aware splash** — the launch screen's background follows your
+  device's dark/light mode (via `values-night` resources) instead of
+  flashing white before Compose draws.
 - **Schedule** — weekly 7×24 hour grid editor (tap cells to toggle), presets,
   enable/disable switch, saves to the controller.
 - **Settings** — controller connection (host/user/password, poll interval),

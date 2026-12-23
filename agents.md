@@ -102,6 +102,11 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   or drag into `selectedIdx`, drawn as a guide line, dots and native-paint
   readouts (values + timestamp). The event scope restarts after every
   release, so each tap moves the marker instead of freezing it.
+  `pointGlyphs` draws a per-point emoji above each sample (the forecast
+  chart's weather codes, mapped like the firmware's web UI).
+- Splash screen: `android:windowBackground` comes from `res/values/themes.xml`
+  plus `values-night/themes.xml` with matching `colors.xml` per variant, so
+  the launch background follows the device's dark/light mode.
 - `ui/screens/SettingsScreen.kt` — cards: Connection, Theme color, App
   update, Alerts & background, Energy pricing, Controller actions, Device
   info. The update button downloads on `Dispatchers.IO` (OkHttp on the main
