@@ -108,6 +108,7 @@ fun HistoryScreen(
                 BarChart(
                     values = r.hourly,
                     labelFormatter = { i -> "${i}h" },
+                    valueFormatter = { v -> if (v >= 60) "${v / 60}m" else "${v}s" },
                     modifier = Modifier.padding(horizontal = 16.dp),
                     heightDp = 160f
                 )

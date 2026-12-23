@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -87,6 +90,11 @@ fun LineChart(
         }
     }
 
+    // Touch scrubbing: press or drag marks the nearest sample; the marker and
+    // its readout stay pinned until the next touch.
+    val pointCount = series.firstOrNull()?.values?.size ?: 0
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -113,6 +121,31 @@ fun LineChart(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
+            .pointerInput(pointCount) {
+                val left = leftPadDp.dp.toPx()
+                val plotW = size.width - rightPadDp.dp.toPx() - left
+                val lastIndex = (pointCount - 1).coerceAtLeast(0)
+                fun indexAt(x: Float): Int =
+                    ((x - left) / plotW * lastIndex).toInt().coerceIn(0, lastIndex)
+                awaitPointerEventScope {
+                    var tracking = false
+                    var idx = 0
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressed = event.changes.firstOrNull { it.pressed }
+                        if (pressed == null) {
+                            if (tracking) break
+                        } else {
+                            val next = indexAt(pressed.position.x)
+                            if (!tracking || next != idx) {
+                                tracking = true
+                                idx = next
+                                selectedIdx = idx
+                            }
+                        }
+                    }
+                }
+            }
     ) {
         val w = size.width
         val h = size.height
@@ -201,6 +234,30 @@ fun LineChart(
                 )
             }
         }
+
+        // Touch marker: pinned vertical guide, per-series dots and readouts.
+        val sel = selectedIdx
+        if (sel != null && pointCount > 0) {
+            val idx = sel.coerceIn(0, pointCount - 1)
+            val mx = left + (idx.toFloat() / (pointCount - 1).coerceAtLeast(1)) * plotW
+            drawLine(color = labelColor, start = Offset(mx, top), end = Offset(mx, bottom), strokeWidth = 1.5f)
+            var labelY = top + 4f
+            val step = 12f * density
+            for (s in series) {
+                val v = s.values.getOrNull(idx)
+                if (v != null) {
+                    val vy = bottom - ((v - minV) / (maxV - minV)) * plotH
+                    drawCircle(color = s.color, radius = 4f * density, center = Offset(mx, vy))
+                    val tx = if (mx > w * 0.6f) mx - 110f else mx + 12f
+                    drawLabel("${s.name}: ${String.format("%.1f°", v)}", tx, labelY, s.color, 10f)
+                    labelY += step
+                }
+            }
+            val t = timeLabels.getOrNull(idx)
+            if (t != null) {
+                drawLabel(t, (mx - 20f).coerceAtLeast(0f), bottom + 3f, labelColor, 9f)
+            }
+        }
     }
 }
 
@@ -213,7 +270,8 @@ fun BarChart(
     labelFormatter: (Int) -> String,
     modifier: Modifier = Modifier,
     heightDp: Float = 160f,
-    barColor: Color = MaterialTheme.colorScheme.primary
+    barColor: Color = MaterialTheme.colorScheme.primary,
+    valueFormatter: (Int) -> String = { it.toString() }
 ) {
     val sig = values.hashCode()
     var reveal by remember(sig) { mutableStateOf(0f) }
@@ -226,6 +284,10 @@ fun BarChart(
         }
     }
 
+    // Touch scrubbing: same press/drag pinning as LineChart.
+    val barCount = values.size
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -235,6 +297,27 @@ fun BarChart(
         modifier = modifier
             .fillMaxWidth()
             .height(heightDp.dp)
+            .pointerInput(barCount) {
+                val slot = size.width / barCount.coerceAtLeast(1)
+                awaitPointerEventScope {
+                    var tracking = false
+                    var idx = 0
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressed = event.changes.firstOrNull { it.pressed }
+                        if (pressed == null) {
+                            if (tracking) break
+                        } else {
+                            val next = (pressed.position.x / slot).toInt().coerceIn(0, barCount - 1)
+                            if (!tracking || next != idx) {
+                                tracking = true
+                                idx = next
+                                selectedIdx = idx
+                            }
+                        }
+                    }
+                }
+            }
     ) {
         val w = size.width
         val h = size.height
@@ -271,6 +354,18 @@ fun BarChart(
             if (i % 3 == 0) {
                 drawLabel(labelFormatter(i), x - 4f, bottom + 3f, labelColor, 9f)
             }
+        }
+
+        // Touch marker: dot on the selected bar plus its value readout.
+        val sel = selectedIdx
+        if (sel != null && barCount > 0) {
+            val i = sel.coerceIn(0, barCount - 1)
+            val v = values[i]
+            val cx = i * slot + slot / 2f
+            val barH = plotH * v.toFloat() / maxV * reveal
+            val yv = bottom - barH
+            drawCircle(color = barColor, radius = 4f * density, center = Offset(cx, yv))
+            drawLabel(valueFormatter(v), cx - 20f, yv - 14f * density, labelColor, 9f)
         }
     }
 }
