@@ -73,7 +73,8 @@ fun LineChart(
     series: List<ChartSeries>,
     timeLabels: List<String?>,
     modifier: Modifier = Modifier,
-    heightDp: Float = 220f
+    heightDp: Float = 220f,
+    pointGlyphs: List<String?> = emptyList()
 ) {
     // Data signature: when it changes, replay the reveal animation.
     val sig = series.joinToString("|") { s ->
@@ -238,6 +239,17 @@ fun LineChart(
                     style = Stroke(width = 2.5f)
                 )
             }
+        }
+
+        // Optional glyphs pinned above each sample point (e.g. the forecast
+        // chart's per-hour weather emoji), drawn outside the reveal clip so
+        // they show immediately.
+        for (i in 0 until minOf(pointGlyphs.size, n)) {
+            val g = pointGlyphs.getOrNull(i) ?: continue
+            val v = series.mapNotNull { it.values.getOrNull(i) }.firstOrNull() ?: continue
+            val x = left + (if (n > 1) i.toFloat() / (n - 1) else 0f) * plotW
+            val y = bottom - ((v - minV) / (maxV - minV)) * plotH
+            drawLabel(g, x - 14f, y - 26f, labelColor, 12f)
         }
 
         // Touch marker: pinned vertical guide, per-series dots and readouts.

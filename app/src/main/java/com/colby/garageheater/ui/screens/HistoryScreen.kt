@@ -27,6 +27,21 @@ import com.colby.garageheater.vm.HeaterViewModel
 
 private fun Float.roundedInt(): Int = kotlin.math.round(this).toInt()
 
+/**
+ * Open-Meteo WMO weather code -> emoji, same table as the firmware's web UI,
+ * so the app's forecast strip matches what the controller's dashboard shows.
+ */
+private fun forecastIcon(code: Int): String = when (code) {
+    0 -> "☀️"
+    in 1..3 -> "⛅"
+    in 4..48 -> "🌫️"
+    in 49..55 -> "🌦️"
+    in 56..65 -> "🌧️"
+    in 66..75 -> "❄️"
+    in 76..82 -> "🌧️"
+    else -> if (code >= 95) "⛈️" else "❓"
+}
+
 @Composable
 fun HistoryScreen(
     vm: HeaterViewModel,
@@ -88,6 +103,7 @@ fun HistoryScreen(
                         val hr = it % 12
                         "${if (hr == 0) 12 else hr}${if (it < 12) 'a' else 'p'}"
                     },
+                    pointGlyphs = f.codes.map { forecastIcon(it) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                     heightDp = 180f
                 )
