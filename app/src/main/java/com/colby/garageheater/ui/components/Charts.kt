@@ -127,20 +127,25 @@ fun LineChart(
                 val lastIndex = (pointCount - 1).coerceAtLeast(0)
                 fun indexAt(x: Float): Int =
                     ((x - left) / plotW * lastIndex).toInt().coerceIn(0, lastIndex)
-                awaitPointerEventScope {
-                    var tracking = false
-                    var idx = 0
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val pressed = event.changes.firstOrNull { it.pressed }
-                        if (pressed == null) {
-                            if (tracking) break
-                        } else {
-                            val next = indexAt(pressed.position.x)
-                            if (!tracking || next != idx) {
-                                tracking = true
-                                idx = next
-                                selectedIdx = idx
+                // Restart the event scope after every release: a scope that
+                // has ended never receives the next touch, which left the
+                // pinned marker frozen after the first tap.
+                while (true) {
+                    awaitPointerEventScope {
+                        var tracking = false
+                        var idx = 0
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val pressed = event.changes.firstOrNull { it.pressed }
+                            if (pressed == null) {
+                                if (tracking) break
+                            } else {
+                                val next = indexAt(pressed.position.x)
+                                if (!tracking || next != idx) {
+                                    tracking = true
+                                    idx = next
+                                    selectedIdx = idx
+                                }
                             }
                         }
                     }
@@ -299,20 +304,24 @@ fun BarChart(
             .height(heightDp.dp)
             .pointerInput(barCount) {
                 val slot = size.width / barCount.coerceAtLeast(1)
-                awaitPointerEventScope {
-                    var tracking = false
-                    var idx = 0
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val pressed = event.changes.firstOrNull { it.pressed }
-                        if (pressed == null) {
-                            if (tracking) break
-                        } else {
-                            val next = (pressed.position.x / slot).toInt().coerceIn(0, barCount - 1)
-                            if (!tracking || next != idx) {
-                                tracking = true
-                                idx = next
-                                selectedIdx = idx
+                // Restart the event scope after every release so later taps
+                // can move the marker again.
+                while (true) {
+                    awaitPointerEventScope {
+                        var tracking = false
+                        var idx = 0
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val pressed = event.changes.firstOrNull { it.pressed }
+                            if (pressed == null) {
+                                if (tracking) break
+                            } else {
+                                val next = (pressed.position.x / slot).toInt().coerceIn(0, barCount - 1)
+                                if (!tracking || next != idx) {
+                                    tracking = true
+                                    idx = next
+                                    selectedIdx = idx
+                                }
                             }
                         }
                     }
