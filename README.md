@@ -12,7 +12,10 @@ GitHub releases, and the app can update itself (with your confirmation).
   timer (off / 15 / 30 / 60 / 120 min), today & lifetime runtime/cost stats.
 - **History** — animated line charts of indoor vs outdoor temperature
   (6h / 12h / 24h windows), 12-hour forecast chart, hourly runtime bar chart.
-  Charts "draw themselves" with a reveal animation on every update.
+  Charts "draw themselves" with a reveal animation on every update, and
+  pressing or dragging on one pins a marker with the exact data at that
+  point: per-series temperature readouts plus the timestamp on line charts,
+  the seconds-on value on the runtime bars.
 - **Schedule** — weekly 7×24 hour grid editor (tap cells to toggle), presets,
   enable/disable switch, saves to the controller.
 - **Settings** — controller connection (host/user/password, poll interval),

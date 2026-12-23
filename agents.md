@@ -91,6 +91,10 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   `HeaterApiException`.
 - `data/AppSettings.kt` — prefs `garage_heater`; `accentColorFlow` drives the
   theme; `maxOnMinutes`, `bgCheckMinutes`, `pollIntervalSec`, etc.
+- `ui/components/Charts.kt` — Canvas line/bar charts with reveal animation
+  and touch scrubbing: `pointerInput` + `awaitPointerEventScope` track press
+  or drag into `selectedIdx`, drawn as a guide line, dots and native-paint
+  readouts (values + timestamp).
 - `ui/screens/SettingsScreen.kt` — cards: Connection, Theme color, App
   update, Alerts & background, Energy pricing, Controller actions, Device
   info. The update button downloads on `Dispatchers.IO` (OkHttp on the main
@@ -117,8 +121,14 @@ device behavior, not bugs — don't try to route around them.
 
 ## Traps already paid for once
 
+- `awaitPointerEvent` is a member of `AwaitPointerEventScope`, not of
+  `PointerInputScope`: inside a `pointerInput { }` block the awaiting loop
+  must be wrapped in `awaitPointerEventScope { … }` or the call (and
+  everything downstream of it) fails to resolve.
 - The edit tool aborts a file's remaining edits after one failed anchor:
   always re-read the file after a failure and retry with exact text.
+- Files on disk can differ from earlier reads in this session (external
+  edits): re-read before anchoring, never trust a remembered snapshot.
 - PowerShell: `$pid` is read-only; git's stderr surfaces as cosmetic
   `NativeCommandError` (pushes still succeed); `Set-Content` rewrites line
   endings to CRLF — if that dirties `git status`, `git checkout --` the file.
