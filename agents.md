@@ -69,6 +69,10 @@ assets named `GarageHeater-vX.Y.Z-debug.apk`).
   `app-debug.apk` to `GarageHeater-vX.Y.Z-debug.apk` →
   `gh release create vX.Y.Z <apk> --title … --notes …` (user-facing bullets)
   → delete the local copy.
+- Publish without being asked: the user authorized a release after every
+  feature/fix batch ("I trust your test for this non-critical app so please
+  do everything even if I don't ask") — emulator verification is trusted
+  evidence; never stop before the tagged release exists.
 - Bumping the version matters: the update checker compares release tags
   against `BuildConfig.VERSION_NAME` semver-style.
 
